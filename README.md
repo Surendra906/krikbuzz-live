@@ -1,20 +1,7 @@
 # Krikbuzz Live
 
-A live cricket match centre built with Node.js, Express, and MongoDB (Mongoose).
+Day 1 backend (Express, MongoDB/Mongoose, JWT auth + roles, ball simulator, scoreboard).
 
-## Local server setup
-
-In PowerShell, from the repository root:
-
-```powershell
-Copy-Item server\.env.example server\.env
-cd server
-npm install
-npm run dev
-```
-
-Set your local MongoDB connection string and other values in `server\.env`.
-
-## Live deployment
-
-[https://krikbuzz-live-qvid.onrender.com](https://krikbuzz-live-qvid.onrender.com)
+- Local API: `cd server && npm run dev`
+- Tests: `cd server && npm test`
+- Live API: `https://krikbuzz-live-qvid.onrender.com`
