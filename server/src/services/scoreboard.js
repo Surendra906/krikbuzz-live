@@ -16,24 +16,25 @@ export function computeScoreboard(balls) {
   return { runs, wickets, legalBalls, overs, runRate, extras };
 }
 
-export async function currentScoreboard(match) {
-  const balls = await Ball.find({
-    matchId: match._id, game: match.game, innings: match.innings,
-  }).sort({ seq: 1 }).lean();
+// Scoreboard of one innings, optionally only up to (and including) a given seq
+export async function buildScoreboard(match, game, innings, uptoSeq = null) {
+  const q = { matchId: match._id, game, innings };
+  if (uptoSeq !== null) q.seq = { $lte: uptoSeq };
+  const balls = await Ball.find(q).sort({ seq: 1 }).lean();
 
   let target = null;
-  if (match.innings === 2) {
-    const first = await Ball.find({
-      matchId: match._id, game: match.game, innings: 1,
-    }).lean();
+  if (innings === 2) {
+    const first = await Ball.find({ matchId: match._id, game, innings: 1 }).lean();
     target = computeScoreboard(first).runs + 1;
   }
-
   return {
-    game: match.game,
-    innings: match.innings,
-    battingTeam: match.teams[match.innings === 1 ? 'A' : 'B'].name,
+    game,
+    innings,
+    battingTeam: match.teams[innings === 1 ? 'A' : 'B'].name,
+    maxOvers: match.overs,
     ...computeScoreboard(balls),
     target,
   };
 }
+
+export const currentScoreboard = (match) => buildScoreboard(match, match.game, match.innings);

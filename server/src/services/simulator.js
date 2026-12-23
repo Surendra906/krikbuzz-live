@@ -80,9 +80,10 @@ export async function startSimulator(matchId, { intervalMs = config.ballInterval
 
     const done = inn.wickets >= 10 || inn.over >= overs ||
       (inn.target !== null && inn.runs >= inn.target);
-    if (done) {
-      bus.emit('innings_end', { matchId, game, innings: inn.no, runs: inn.runs, wickets: inn.wickets });
+        if (done) {
+      const base = { matchId, seq: ball.seq, game, innings: inn.no, runs: inn.runs, wickets: inn.wickets };
       if (inn.no === 1) {
+        bus.emit('innings_end', { ...base, target: inn.runs + 1 });
         inn = newInnings(2, 'B', 'A', inn.runs + 1);
         await Match.updateOne({ _id: matchId }, { $set: { innings: 2 } });
       } else {
@@ -90,8 +91,9 @@ export async function startSimulator(matchId, { intervalMs = config.ballInterval
         if (inn.runs >= inn.target) result = `${TEAMS.B.name} won by ${10 - inn.wickets} wickets`;
         else if (inn.runs === inn.target - 1) result = 'Match tied';
         else result = `${TEAMS.A.name} won by ${inn.target - 1 - inn.runs} runs`;
+        bus.emit('innings_end', { ...base, result });
         await Match.updateOne({ _id: matchId }, { $set: { lastResult: result } });
-        await startGame(); // no break: balls never stop, the demo loops forever
+        await startGame(); // no break: the demo loops forever
       }
     }
     return ball;

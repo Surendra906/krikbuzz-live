@@ -26,11 +26,22 @@ router.get('/:id', async (req, res) => {
 const REPLAY_LIMIT = 5000;
 
 router.get('/:id/balls', async (req, res) => {
+  if (!(await Match.exists({ _id: req.params.id })))
+    return res.status(404).json({ error: 'Match not found' });
+
+  // Extension for first page load: the last N balls, oldest first
+  if (req.query.tail !== undefined) {
+    const n = Number(req.query.tail);
+    if (!Number.isInteger(n) || n < 1 || n > 200)
+      return res.status(400).json({ error: 'tail must be an integer between 1 and 200' });
+    const rows = await Ball.find({ matchId: req.params.id }).sort({ seq: -1 }).limit(n).lean();
+    return res.json({ balls: rows.reverse().map(toPublicBall), hasMore: false });
+  }
+
+  // Contract: every ball after `since`
   const since = req.query.since === undefined ? 0 : Number(req.query.since);
   if (!Number.isInteger(since) || since < 0)
     return res.status(400).json({ error: 'since must be a non-negative integer' });
-  if (!(await Match.exists({ _id: req.params.id })))
-    return res.status(404).json({ error: 'Match not found' });
 
   const rows = await Ball.find({ matchId: req.params.id, seq: { $gt: since } })
     .sort({ seq: 1 }).limit(REPLAY_LIMIT + 1).lean();
