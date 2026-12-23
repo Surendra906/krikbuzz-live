@@ -1,0 +1,57 @@
+:root {
+  --bg: #f4f6f5; --card: #fff; --text: #14201a; --muted: #5b6b63;
+  --brand: #0b5d3b; --line: #dde5e0; --err: #b3261e;
+  --w: #c62828; --four: #1565c0; --six: #6a1b9a; --x: #ef6c00;
+  color-scheme: light dark;
+}
+@media (prefers-color-scheme: dark) {
+  :root { --bg: #0e1512; --card: #17211c; --text: #e8f0ec; --muted: #9db0a6; --line: #263329; --brand: #3ecf8e; --err: #ff8a80; }
+}
+* { box-sizing: border-box; }
+body { margin: 0; font: 16px/1.4 system-ui, sans-serif; background: var(--bg); color: var(--text); }
+h1 { font-size: 1.25rem; margin: 0; } h2 { font-size: 1rem; margin: 0 0 .5rem; }
+.muted { color: var(--muted); margin: 0; font-size: .875rem; }
+.top { display: flex; justify-content: space-between; align-items: flex-start; gap: .75rem;
+  padding: .75rem 1rem; border-bottom: 1px solid var(--line); background: var(--card); position: sticky; top: 0; z-index: 2; }
+.right { display: flex; flex-direction: column; align-items: flex-end; gap: .25rem; }
+main { max-width: 640px; margin: 0 auto; padding: 1rem; display: grid; gap: .75rem; }
+.card { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 1rem; }
+.team { margin: 0; font-weight: 600; }
+.score { font-size: 3.25rem; font-weight: 800; margin: .25rem 0; line-height: 1; font-variant-numeric: tabular-nums; }
+.slash { color: var(--muted); margin: 0 .1em; }
+.stats { display: flex; gap: 1.5rem; margin: .5rem 0 0; }
+.stats dt { font-size: .75rem; color: var(--muted); } .stats dd { margin: 0; font-weight: 600; font-variant-numeric: tabular-nums; }
+.chase { margin: .75rem 0 0; font-weight: 600; color: var(--brand); }
+.feed { list-style: none; margin: 0; padding: 0; max-height: 60vh; overflow-y: auto; }
+.feed li { display: grid; grid-template-columns: 3rem 2.75rem 1fr; align-items: center; gap: .5rem; padding: .5rem 0; border-top: 1px solid var(--line); }
+.over { color: var(--muted); font-variant-numeric: tabular-nums; }
+.chip { display: inline-grid; place-items: center; min-width: 2.25rem; height: 2.25rem; padding: 0 .35rem; border-radius: 999px;
+  border: 2px solid var(--line); font-weight: 700; font-size: .85rem; }
+.chip.w { background: var(--w); color: #fff; border-color: var(--w); }
+.chip.four { background: var(--four); color: #fff; border-color: var(--four); }
+.chip.six { background: var(--six); color: #fff; border-color: var(--six); }
+.chip.x { border-color: var(--x); color: var(--x); }
+.badge { display: inline-flex; align-items: center; gap: .4rem; font-size: .8rem; font-weight: 600; padding: .15rem .6rem; border-radius: 999px; border: 1px solid var(--line); }
+.dot { width: .55rem; height: .55rem; border-radius: 50%; background: var(--muted); }
+.badge-live .dot { background: #1db954; animation: pulse 1.5s infinite; }
+.badge-reconnecting .dot, .badge-connecting .dot { background: var(--x); }
+.badge-error .dot { background: var(--err); }
+@keyframes pulse { 50% { opacity: .35; } }
+@media (prefers-reduced-motion: reduce) { .badge-live .dot { animation: none; } .skeleton { animation: none; } }
+.notice { margin: 0; padding: .75rem 1rem; border-radius: 12px; font-weight: 600; background: var(--brand); color: #fff; }
+.notice.wicket { background: var(--w); }
+.btn { font: inherit; padding: .6rem 1rem; min-height: 44px; border-radius: 10px; border: 1px solid var(--line); background: var(--card); color: var(--text); cursor: pointer; }
+.btn.primary { background: var(--brand); color: #fff; border-color: var(--brand); }
+.btn:disabled { opacity: .6; cursor: not-allowed; }
+.link { background: none; border: 0; color: var(--brand); font: inherit; font-size: .875rem; cursor: pointer; text-decoration: underline; min-height: 32px; }
+.row { display: flex; gap: .5rem; }
+.form { display: grid; gap: .75rem; margin-bottom: .5rem; }
+.form label { display: grid; gap: .25rem; font-size: .875rem; }
+.form input { font: inherit; padding: .6rem; min-height: 44px; border-radius: 8px; border: 1px solid var(--line); background: var(--bg); color: var(--text); }
+.error { color: var(--err); margin: 0; }
+.empty { color: var(--muted); text-align: center; margin: 1rem 0; }
+.skeleton { height: 7rem; border-radius: 8px; background: linear-gradient(90deg, var(--line), transparent, var(--line)); background-size: 200% 100%; animation: shimmer 1.4s infinite; }
+.skeleton.tall { height: 12rem; }
+@keyframes shimmer { to { background-position: -200% 0; } }
+:focus-visible { outline: 3px solid var(--brand); outline-offset: 2px; }
+.skip { position: absolute; left: -999px; } .skip:focus { left: 1rem; top: 1rem; background: var(--card); padding: .5rem; z-index: 10; }
