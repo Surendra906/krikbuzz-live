@@ -31,22 +31,38 @@ export const getSimulator = (id) => sims.get(id) ?? null;
 
 export async function startSimulator(matchId, { intervalMs = config.ballIntervalMs, overs = config.demoOvers } = {}) {
   const last = await Ball.findOne({ matchId }).sort({ seq: -1 }).lean();
-  let seq = last?.seq ?? 0;   // seq continues across restarts and across games
-  let game = last?.game ?? 0;
+  const matchDoc = await Match.findById(matchId).lean();
+
+  let seq = last?.seq ?? 0; // seq continues across restarts and across games
+  let game = matchDoc?.game ?? last?.game ?? 0;
   let inn = null;
   let chain = Promise.resolve();
   let timer = null;
 
   await Match.updateOne(
     { _id: matchId },
-    { $set: { name: `${TEAMS.A.name} vs ${TEAMS.B.name}`, teams: { A: { name: TEAMS.A.name }, B: { name: TEAMS.B.name } }, overs } },
+    {
+      $set: {
+        name: `${TEAMS.A.name} vs ${TEAMS.B.name}`,
+        teams: { A: { name: TEAMS.A.name }, B: { name: TEAMS.B.name } },
+        overs,
+      },
+    },
     { upsert: true }
   );
 
   async function startGame() {
     game += 1;
     inn = newInnings(1, 'A', 'B');
-    await Match.updateOne({ _id: matchId }, { $set: { game, innings: 1 } });
+    await Match.updateOne({ _id: matchId }, { $set: { game, innings: 1, target: null } });
+  }
+
+  async function syncSeqFromDb() {
+    const latest = await Ball.findOne({ matchId }).sort({ seq: -1 }).select('seq game innings').lean();
+    if (latest) {
+      seq = Math.max(seq, latest.seq ?? seq);
+      if (!game) game = latest.game ?? 1;
+    }
   }
 
   async function deliver() {
@@ -55,16 +71,30 @@ export async function startSimulator(matchId, { intervalMs = config.ballInterval
     const batting = TEAMS[inn.batting];
     const bowling = TEAMS[inn.bowling];
 
-    const doc = await Ball.create({
-      matchId, seq: seq + 1, game, innings: inn.no, over: inn.over,
-      ball: inn.legalInOver + (legal ? 1 : 0),
-      batter: batting.players[inn.striker],
-      bowler: bowling.players[6 + (inn.over % 5)],
-      runs: o.runs ?? 0,
-      extras: o.extraType ? 1 : 0,
-      extraType: o.extraType ?? null,
-      wicket: !!o.wicket,
-    });
+    let doc;
+    try {
+      doc = await Ball.create({
+        matchId,
+        seq: seq + 1,
+        game,
+        innings: inn.no,
+        over: inn.over,
+        ball: inn.legalInOver + (legal ? 1 : 0),
+        batter: batting.players[inn.striker],
+        bowler: bowling.players[6 + (inn.over % 5)],
+        runs: o.runs ?? 0,
+        extras: o.extraType ? 1 : 0,
+        extraType: o.extraType ?? null,
+        wicket: !!o.wicket,
+      });
+    } catch (err) {
+      if (err?.code === 11000) {
+        await syncSeqFromDb();
+        throw new Error(`Duplicate seq resynced to ${seq} for match ${matchId}`);
+      }
+      throw err;
+    }
+
     seq += 1; // only after the DB write succeeded
     const ball = doc.toObject();
 
@@ -80,19 +110,21 @@ export async function startSimulator(matchId, { intervalMs = config.ballInterval
 
     const done = inn.wickets >= 10 || inn.over >= overs ||
       (inn.target !== null && inn.runs >= inn.target);
-        if (done) {
+
+    if (done) {
       const base = { matchId, seq: ball.seq, game, innings: inn.no, runs: inn.runs, wickets: inn.wickets };
       if (inn.no === 1) {
-        bus.emit('innings_end', { ...base, target: inn.runs + 1 });
-        inn = newInnings(2, 'B', 'A', inn.runs + 1);
-        await Match.updateOne({ _id: matchId }, { $set: { innings: 2 } });
+        const target = inn.runs + 1;
+        bus.emit('innings_end', { ...base, target });
+        inn = newInnings(2, 'B', 'A', target);
+        await Match.updateOne({ _id: matchId }, { $set: { innings: 2, target } });
       } else {
         let result;
         if (inn.runs >= inn.target) result = `${TEAMS.B.name} won by ${10 - inn.wickets} wickets`;
         else if (inn.runs === inn.target - 1) result = 'Match tied';
         else result = `${TEAMS.A.name} won by ${inn.target - 1 - inn.runs} runs`;
         bus.emit('innings_end', { ...base, result });
-        await Match.updateOne({ _id: matchId }, { $set: { lastResult: result } });
+        await Match.updateOne({ _id: matchId }, { $set: { lastResult: result, target: null } });
         await startGame(); // no break: the demo loops forever
       }
     }
@@ -112,7 +144,14 @@ export async function startSimulator(matchId, { intervalMs = config.ballInterval
     timer = setTimeout(tick, Math.max(0, intervalMs - (Date.now() - t0)));
   };
 
-  await startGame();
+  if (!last || game === 0) {
+    await startGame();
+  } else {
+    const innNo = matchDoc?.innings ?? last.innings ?? 1;
+    const target = innNo === 2 ? (matchDoc?.target ?? null) : null;
+    inn = newInnings(innNo, innNo === 1 ? 'A' : 'B', innNo === 1 ? 'B' : 'A', target);
+  }
+
   timer = setTimeout(tick, 0);
 
   const sim = { step, stop: () => clearTimeout(timer) };
