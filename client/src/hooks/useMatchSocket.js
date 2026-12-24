@@ -2,13 +2,25 @@ import { useEffect, useState } from 'react';
 import { api, WS_URL } from '../api.js';
 
 const FEED_LIMIT = 300;
+const CHAT_LIMIT = 200;
 const TAIL = 30;
-const STALE_MS = 15_000; // balls arrive every ~2.5s; silence this long = dead socket
+const STALE_MS = 15_000;
+
+function mergeChat(prev, incoming) {
+  const map = new Map(prev.map((m) => [m.id, m]));
+  for (const m of incoming) map.set(m.id, m);
+  return [...map.values()]
+    .sort((a, b) => (a.ts < b.ts ? -1 : a.ts > b.ts ? 1 : a.id < b.id ? -1 : 1))
+    .slice(-CHAT_LIMIT);
+}
 
 export function useMatchSocket(matchId) {
-  const [balls, setBalls] = useState([]);        // newest first
+  const [balls, setBalls] = useState([]);
   const [scoreboard, setScoreboard] = useState(null);
-  const [status, setStatus] = useState('connecting'); // connecting | live | reconnecting | error
+  const [chat, setChat] = useState([]);
+  const [leaderboard, setLeaderboard] = useState(null);
+  const [lbVersion, setLbVersion] = useState(0);
+  const [status, setStatus] = useState('connecting');
   const [notice, setNotice] = useState(null);
   const [loadError, setLoadError] = useState(null);
   const [retryKey, setRetryKey] = useState(0);
@@ -18,7 +30,8 @@ export function useMatchSocket(matchId) {
     let closed = false, live = false, everLive = false;
     let attempt = 0, lastSeq = 0, sbSeq = -1, lastMsgAt = Date.now();
 
-    setBalls([]); setScoreboard(null); setStatus('connecting'); setLoadError(null);
+    setBalls([]); setScoreboard(null); setChat([]); setLeaderboard(null);
+    setStatus('connecting'); setLoadError(null);
 
     const showNotice = (n) => {
       setNotice(n);
@@ -26,11 +39,23 @@ export function useMatchSocket(matchId) {
       noticeTimer = setTimeout(() => setNotice(null), 6000);
     };
 
+    async function refreshSide() {
+      try {
+        const [c, l] = await Promise.all([
+          api(`/api/matches/${matchId}/chat?limit=50`, { auth: false }),
+          api(`/api/matches/${matchId}/leaderboard`, { auth: false }),
+        ]);
+        if (closed) return;
+        setChat((prev) => mergeChat(prev, c.messages));
+        setLeaderboard(l.leaderboard);
+      } catch { /* socket updates remain available */ }
+    }
+
     function handle(msg, sock) {
       switch (msg.type) {
         case 'ball': {
-          if (msg.seq <= lastSeq) return; // duplicate: ignore
-          if (lastSeq !== 0 && msg.seq !== lastSeq + 1) { sock.close(); return; } // gap: reconnect + replay
+          if (msg.seq <= lastSeq) return;
+          if (lastSeq !== 0 && msg.seq !== lastSeq + 1) { sock.close(); return; }
           lastSeq = msg.seq;
           setBalls((prev) => [msg, ...prev].slice(0, FEED_LIMIT));
           if (live && msg.wicket) showNotice({ kind: 'wicket', text: `WICKET! ${msg.batter} is out` });
@@ -47,9 +72,17 @@ export function useMatchSocket(matchId) {
             });
           }
           break;
+        case 'chat':
+          setChat((prev) => mergeChat(prev, [msg]));
+          break;
+        case 'leaderboard':
+          setLeaderboard(msg.entries);
+          setLbVersion((v) => v + 1);
+          break;
         case 'ready':
           live = true; everLive = true; attempt = 0;
           setStatus('live');
+          refreshSide();
           break;
       }
     }
@@ -69,7 +102,7 @@ export function useMatchSocket(matchId) {
         try { msg = JSON.parse(e.data); } catch { return; }
         handle(msg, sock);
       };
-      sock.onerror = () => {}; // onclose always follows
+      sock.onerror = () => {};
       sock.onclose = (e) => {
         if (closed || ws !== sock) return;
         live = false;
@@ -79,13 +112,12 @@ export function useMatchSocket(matchId) {
           return;
         }
         setStatus('reconnecting');
-        const delay = Math.min(10_000, 500 * 2 ** attempt) + Math.random() * 300; // backoff + jitter
+        const delay = Math.min(10_000, 500 * 2 ** attempt) + Math.random() * 300;
         attempt++;
         retryTimer = setTimeout(connect, delay);
       };
     }
 
-    // Phones can lose signal without a close event: detect silence ourselves
     const watchdog = setInterval(() => {
       if (ws?.readyState === WebSocket.OPEN && Date.now() - lastMsgAt > STALE_MS) ws.close();
     }, 5000);
@@ -95,7 +127,6 @@ export function useMatchSocket(matchId) {
 
     (async () => {
       try {
-        // First paint: last few balls over REST, then the socket continues from there
         const { balls: tail } = await api(`/api/matches/${matchId}/balls?tail=${TAIL}`, { auth: false });
         if (closed) return;
         if (tail.length) {
@@ -118,5 +149,9 @@ export function useMatchSocket(matchId) {
     };
   }, [matchId, retryKey]);
 
-  return { balls, scoreboard, status, notice, loadError, retry: () => setRetryKey((k) => k + 1) };
+  return {
+    balls, scoreboard, chat, leaderboard, lbVersion, status, notice, loadError,
+    pushChat: (m) => setChat((prev) => mergeChat(prev, [m])),
+    retry: () => setRetryKey((k) => k + 1),
+  };
 }
