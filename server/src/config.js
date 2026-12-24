@@ -10,6 +10,11 @@ export const config = {
   fanPassword: process.env.FAN_PASSWORD,
   ballIntervalMs: Number(process.env.BALL_INTERVAL_MS) || 2500,
   demoOvers: Number(process.env.DEMO_OVERS) || 5,
+  llm: {
+    baseUrl: process.env.LLM_BASE_URL ?? 'https://api.groq.com/openai/v1',
+    apiKey: process.env.LLM_API_KEY,
+    model: process.env.LLM_MODEL ?? 'llama-3.1-8b-instant',
+  },
 };
 
 if (!config.mongoUri || !config.jwtSecret) {
