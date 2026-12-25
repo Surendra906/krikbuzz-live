@@ -20,6 +20,11 @@ function pickOutcome() {
   return OUTCOMES[0];
 }
 
+export function isInningsComplete({ innings, runs, wickets, over, overs, target }) {
+  if (wickets >= 10 || over >= overs) return true;
+  return innings === 2 && target !== null && runs >= target;
+}
+
 const newInnings = (no, batting, bowling, target = null) => ({
   no, batting, bowling, target,
   over: 0, legalInOver: 0, runs: 0, wickets: 0,
@@ -108,8 +113,14 @@ export async function startSimulator(matchId, { intervalMs = config.ballInterval
 
     bus.emit('ball', toPublicBall(ball)); // Day 2: the WebSocket hub listens here
 
-    const done = inn.wickets >= 10 || inn.over >= overs ||
-      (inn.target !== null && inn.runs >= inn.target);
+    const done = isInningsComplete({
+      innings: inn.no,
+      runs: inn.runs,
+      wickets: inn.wickets,
+      over: inn.over,
+      overs,
+      target: inn.target,
+    });
 
     if (done) {
       const base = { matchId, seq: ball.seq, game, innings: inn.no, runs: inn.runs, wickets: inn.wickets };
@@ -123,8 +134,8 @@ export async function startSimulator(matchId, { intervalMs = config.ballInterval
         if (inn.runs >= inn.target) result = `${TEAMS.B.name} won by ${10 - inn.wickets} wickets`;
         else if (inn.runs === inn.target - 1) result = 'Match tied';
         else result = `${TEAMS.A.name} won by ${inn.target - 1 - inn.runs} runs`;
-        bus.emit('innings_end', { ...base, result });
         await Match.updateOne({ _id: matchId }, { $set: { lastResult: result, target: null } });
+        bus.emit('innings_end', { ...base, result });
         await startGame(); // no break: the demo loops forever
       }
     }

@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { computeScoreboard } from '../src/services/scoreboard.js';
+import { isInningsComplete } from '../src/services/simulator.js';
 
 const b = (o = {}) => ({ runs: 0, extras: 0, extraType: null, wicket: false, ...o });
 
@@ -32,4 +33,16 @@ test('no-ball is not legal and counts extras', () => {
 
 test('wickets are counted', () => {
   assert.equal(computeScoreboard([b({ wicket: true }), b(), b({ wicket: true })]).wickets, 2);
+});
+
+test('innings ends immediately when target is reached', () => {
+  assert.equal(isInningsComplete({
+    innings: 2, runs: 50, wickets: 1, over: 4, overs: 5, target: 50,
+  }), true);
+});
+
+test('innings continues below target before overs or wickets end it', () => {
+  assert.equal(isInningsComplete({
+    innings: 2, runs: 49, wickets: 1, over: 4, overs: 5, target: 50,
+  }), false);
 });

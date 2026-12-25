@@ -11,6 +11,9 @@ export default function Scoreboard({ sb, status }) {
 
   const need = sb.target != null ? sb.target - sb.runs : null;
   const ballsLeft = sb.maxOvers * 6 - sb.legalBalls;
+  const cappedLegalBalls = Math.min(sb.legalBalls, sb.maxOvers * 6);
+  const oversDisplay = `${Math.floor(cappedLegalBalls / 6)}.${cappedLegalBalls % 6}`;
+  const ballsLeftDisplay = Math.max(0, ballsLeft);
 
   return (
     <section className="card" aria-label="Scoreboard">
@@ -21,13 +24,13 @@ export default function Scoreboard({ sb, status }) {
         {sb.runs}<span className="slash">/</span>{sb.wickets}
       </p>
       <dl className="stats">
-        <div><dt>Overs</dt><dd>{sb.overs} / {sb.maxOvers}</dd></div>
+        <div><dt>Overs</dt><dd>{oversDisplay} / {sb.maxOvers}</dd></div>
         <div><dt>Run rate</dt><dd>{sb.runRate.toFixed(2)}</dd></div>
         <div><dt>Extras</dt><dd>{sb.extras}</dd></div>
       </dl>
       {need !== null && (
         <p className="chase">
-          {need > 0 ? `Need ${need} from ${ballsLeft} balls` : `Target of ${sb.target} reached`}
+          {need > 0 ? `Need ${need} from ${ballsLeftDisplay} balls` : `Target of ${sb.target} reached`}
         </p>
       )}
     </section>
