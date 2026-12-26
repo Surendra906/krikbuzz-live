@@ -1,47 +1,100 @@
 # Krikbuzz Live
 
-Real-time cricket match centre with live ball-by-ball simulation, WebSocket replay, over predictions, a cached leaderboard, and rate-limited, moderated fan chat.
+Real-time cricket match centre: live scoreboard, ball-by-ball feed with AI commentary,
+over predictions with a leaderboard, fan chat with AI moderation, and "Ask the match".
+A simulator drives an always-live demo match (`demo`), defaulting to one ball every
+2.5 seconds and looping forever.
 
-- **Local API:** `cd server && npm run dev`
-- **Server Tests:** `cd server && npm test`
-- **Client Build:** `cd client && npm run build`
-- **Live API:** https://krikbuzz-live-qvid.onrender.com
-- **Live Client:** https://krikbuzz-live-theta-blue.vercel.app
+- Live app: https://krikbuzz-live.vercel.app
+- API / WebSocket: https://krikbuzz-live-qvid.onrender.com
+- Architecture: [ARCHITECTURE.md](ARCHITECTURE.md)
 
-## Day 1 — Backend Core
-- Express + MongoDB/Mongoose backend (`Ball`, `Match`, `User` models).
-- JWT authentication with `fan` and `admin` roles.
-- Continuous ball simulator and scoreboard computation.
+## Test logins
 
-## Day 2 — WebSocket Hub & Live Client
-- WebSocket hub on `/ws?matchId=<id>&since=<seq>` attached to the HTTP server.
-- Join-first replay-on-reconnect: buffers live events during DB replay, flushes in order, deduplicates by `seq`, and detects gaps/staleness.
-- Separate `scoreboard` messages tagged with `seq`, plus `?tail=N` on `/api/matches/:id/balls` for fast initial loads.
-- React (Vite) client under `client/` with reconnect/backoff, auth panel, and admin `POST /api/matches/:id/simulate` controls (`+1` / `+6` balls).
+| Role | Email | Password |
+|---|---|---|
+| Admin | `<ADMIN_EMAIL>` | `<ADMIN_PASSWORD>` |
+| Fan | `<FAN_EMAIL>` | `<FAN_PASSWORD>` |
 
-## Day 3 — Predictions, Leaderboard & Moderated Chat
-- **Predictions & locking:** Unique `(matchId, userId, game, innings, over)` index (`409` on duplicates); data-driven locking once a ball exists for that over, with post-insert rollback to close race conditions.
-- **Idempotent scoring:** Runs on the 6th legal ball or `innings_end` (`scored: false` guard); `10` pts exact bucket, `3` pts adjacent bucket, `0` otherwise.
-- **Leaderboard:** Cached per match in memory, rebuilt on scoring, and broadcast over WebSockets (`leaderboard`).
-- **Fan chat:** Rate-limited (`5` messages / `10s` per user, `429` + `Retry-After`) before two-layer moderation (deterministic rules in `moderationRules.js` + optional OpenAI-compatible LLM in `llm.js` with fail-open fallback; `422` when blocked).
-- **Client tabs:** `Live`, `Predict` (with leaderboard), and `Chat` with reconnect catch-up.
+These are throwaway demo accounts configured through environment variables. At startup,
+the server creates each account only if it does not already exist; it does not overwrite
+an existing account. Anyone can also sign up as a fan.
 
-## Day 4 — Grounded Match Commentary & Ask
-- Per-ball LLM commentary runs off the live ball path, is validated against delivery facts, and falls back to templates.
-- `POST /api/matches/:id/ask` answers using current-game facts and refuses unsupported questions.
+## Run locally
 
-## Day 5 — Summaries, Retention & Offline PWA
-- Commentary and innings summaries are persisted and broadcast over WebSockets.
-- Bounded retention prunes old balls, commentary, summaries, and chat while keeping predictions.
-- The client includes a PWA app shell and a saved scorecard for offline viewing; live API/socket traffic remains network-only.
+Clone the repository and copy the example environment files. Fill in the required
+MongoDB URI, JWT secret, test logins, and optional LLM settings; the example files
+document the available variables.
 
-## Tests & Load Checks
-- **Contract tests:** start the API, provide `ADMIN_EMAIL`, `ADMIN_PASSWORD`, `FAN_EMAIL`, and `FAN_PASSWORD` in the process environment, then run `cd server && npm run test:contract`. This suite writes test users/chat/predictions and simulates a ball.
-- **WebSocket load test:** run `cd server && npm run load` against a running demo API. Configure `CLIENTS` (1–500) and `SECONDS` (1–600); defaults are 50 clients and 60 seconds. Set `API_URL` and optionally `WS_URL` to target a deployed API.
-- The load test reports fan-out spread (client-clock independent), missing deliveries, and ordering. Results below report completed checks.
-- **Local load check:** not measured; no API was listening on `localhost:4000`.
-- **Render load check (2026-12-26, 50 clients x 45s):** 18 balls (seq 8092-8109), 0 missing, 0 out of order, fan-out spread p50 19ms / p95 22ms / max 22ms - PASS. Server-to-client latency was negative due to clock skew and is not meaningful.
+```bash
+git clone https://github.com/Surendra906/krikbuzz-live.git
+cd krikbuzz-live
+cp server/.env.example server/.env
+cp client/.env.example client/.env
+```
 
-## Environment Variables
-- **Server (`server/.env`):** `PORT`, `MONGODB_URI`, `JWT_SECRET`, `ADMIN_EMAIL`, `ADMIN_PASSWORD`, `FAN_EMAIL`, `FAN_PASSWORD`, `BALL_INTERVAL_MS`, `DEMO_OVERS`, `LLM_BASE_URL`, `LLM_API_KEY`, `LLM_MODEL`.
-- **Client (`client/.env` / Vercel):** `VITE_API_URL`, `VITE_WS_URL`, `VITE_MATCH_ID`.
+Run the API and client in separate terminals:
+
+```bash
+cd server
+npm install
+npm run dev
+```
+
+```bash
+cd client
+npm install
+npm run dev
+```
+
+The API and WebSocket server use port `4000`; Vite serves the client at
+`http://localhost:5173`. Without `LLM_API_KEY`, commentary uses templates,
+moderation uses local rules, Ask answers supported questions with rules, and
+summaries use deterministic highlights.
+
+## Tests
+
+```bash
+cd server
+npm test                 # unit tests (scoreboard, scoring, rate limit, moderation, AI guardrails)
+npm run test:contract    # black-box API + WebSocket tests against a running server
+CLIENTS=50 npm run load  # 50 WebSocket clients: every ball to every client, spread in ms
+```
+
+Contract tests require `ADMIN_EMAIL`, `ADMIN_PASSWORD`, `FAN_EMAIL`, and `FAN_PASSWORD`
+in the process environment. They create test users/chat/predictions and simulate a ball.
+
+## API (contract)
+
+`GET /api/health` · `POST /api/auth/signup` · `POST /api/auth/login` · `GET /api/matches` ·
+`GET /api/matches/:id/balls?since=<seq>` · `WS /ws?matchId=&since=` ·
+`POST /api/matches/:id/predictions` · `GET /api/matches/:id/leaderboard` ·
+`POST /api/matches/:id/chat` · `POST /api/matches/:id/ask` ·
+`POST /api/matches/:id/simulate` (admin)
+
+Extras: `GET /api/matches/:id/commentary`, `/summaries`, `/predictions/mine`, and `/chat`;
+`GET /api/matches/:id/balls?tail=N`.
+
+## Feature status
+
+| ID | Feature | Status |
+|---|---|---|
+| M1 | Auth + roles (server-enforced) | Done |
+| M2 | Sequenced balls, scoreboard (legal balls only) | Done |
+| M3 | WebSocket fan-out + replay on reconnect | Done, load-tested |
+| M4 | Predictions, locking, scoring, leaderboard | Done |
+| M5 | Chat, 5/10s rate limit, AI moderation (422) | Done |
+| M6 | AI commentary per ball, grounded Ask the match | Done |
+| M7 | Responsive UI, loading/empty/error states, accessibility basics | Done |
+| G1 | 2 instances + Redis pub/sub | Not done (design in ARCHITECTURE.md) |
+| G2 | AI innings summary, 3 highlights | Done |
+| Bonus | PWA with offline scorecard | Done |
+
+## AI usage log
+
+## AI usage log
+- Tools used: Claude (design, architecture notes, and code scaffolding), GitHub Copilot / Copilot CLI (code review, audit checks, and repo hygiene), plus my own manual verification and testing.
+- Where AI wrote code: Drafted scaffolding for server services/routes/tests (`commentaryRules.js`, `commentary.js`, `facts.js`, `askRules.js`, `ask.js`, `summaryRules.js`, `summary.js`, `retention.js`, contract/load scripts) and client UI/PWA updates (`useMatchSocket.js`, `AskPanel.jsx`, `SummaryCard.jsx`, `vite.config.js`). I reviewed and can explain: the WebSocket replay/dedupe/resync flow (`hub.js` and `useMatchSocket.js`), auth/role enforcement, DB retention pruning, AI grounding/fallback paths, and the 100k-fan bottlenecks.
+- AI features in the product: Configured LLM provider/model (set via server env vars; verify exact active model name in your provider console before submitting) for per-ball commentary, chat moderation, "Ask the match", and innings summaries—with deterministic/rule-based fallbacks when no key is set or when limits trigger.
+- Guardrails: See [ARCHITECTURE.md](ARCHITECTURE.md) ("AI grounding")—single-delivery commentary validation and template fallback, code-computed `buildFacts()` JSON with post-answer number/name checks and refusals for "Ask the match", fail-open moderation fallback, bounded queues, timeouts, per-minute budget caps, and a 30s circuit breaker.
+- Things I changed or fixed myself: Configured deployment and environment wiring across Render and Vercel (including Deployment Protection/CORS checks), updated `.gitignore` to exclude local artifacts like `server/load-test-live.txt` without deleting them, and ran contract, load, incognito, and offline PWA checks.
