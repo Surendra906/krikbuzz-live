@@ -4,8 +4,18 @@ import { Ball, toPublicBall } from '../models/Ball.js';
 import { requireAuth, requireRole } from '../middleware/auth.js';
 import { currentScoreboard } from '../services/scoreboard.js';
 import { getSimulator } from '../services/simulator.js';
+import { Commentary, toPublicCommentary } from '../models/Commentary.js';
 
 const router = Router();
+const withCommentary = async (balls) => {
+  if (!balls.length) return balls;
+  const rows = await Commentary.find({
+    matchId: balls[0].matchId,
+    seq: { $in: balls.map((ball) => ball.seq) },
+  }).lean();
+  const bySeq = new Map(rows.map((row) => [row.seq, toPublicCommentary(row)]));
+  return balls.map((ball) => ({ ...toPublicBall(ball), commentary: bySeq.get(ball.seq) ?? null }));
+};
 
 const summary = async (m) => ({
   id: m._id, name: m.name, teams: m.teams, overs: m.overs,
@@ -35,7 +45,7 @@ router.get('/:id/balls', async (req, res) => {
     if (!Number.isInteger(n) || n < 1 || n > 200)
       return res.status(400).json({ error: 'tail must be an integer between 1 and 200' });
     const rows = await Ball.find({ matchId: req.params.id }).sort({ seq: -1 }).limit(n).lean();
-    return res.json({ balls: rows.reverse().map(toPublicBall), hasMore: false });
+    return res.json({ balls: await withCommentary(rows.reverse()), hasMore: false });
   }
 
   // Contract: every ball after `since`
@@ -46,7 +56,17 @@ router.get('/:id/balls', async (req, res) => {
   const rows = await Ball.find({ matchId: req.params.id, seq: { $gt: since } })
     .sort({ seq: 1 }).limit(REPLAY_LIMIT + 1).lean();
   const hasMore = rows.length > REPLAY_LIMIT;
-  res.json({ balls: rows.slice(0, REPLAY_LIMIT).map(toPublicBall), hasMore });
+  res.json({ balls: await withCommentary(rows.slice(0, REPLAY_LIMIT)), hasMore });
+});
+
+router.get('/:id/commentary', async (req, res) => {
+  if (!(await Match.exists({ _id: req.params.id })))
+    return res.status(404).json({ error: 'Match not found' });
+  const tail = req.query.tail === undefined ? 50 : Number(req.query.tail);
+  if (!Number.isInteger(tail) || tail < 1 || tail > 200)
+    return res.status(400).json({ error: 'tail must be an integer between 1 and 200' });
+  const rows = await Commentary.find({ matchId: req.params.id }).sort({ seq: -1 }).limit(tail).lean();
+  res.json({ commentary: rows.reverse().map(toPublicCommentary) });
 });
 
 // Admin only: force extra balls on top of the automatic loop

@@ -116,6 +116,7 @@ export function attachHub(server) {
 
   bus.on('innings_end', (e) => broadcast(e.matchId, { type: 'innings_end', ...e }));
   bus.on('chat', (m) => broadcast(m.matchId, { type: 'chat', ...m }));
+  bus.on('commentary', (m) => broadcast(m.matchId, m));
   bus.on('leaderboard', (e) => broadcast(e.matchId, { type: 'leaderboard', entries: e.entries }));
 
   // ---- heartbeat: drop dead connections (phones that lost signal) ----

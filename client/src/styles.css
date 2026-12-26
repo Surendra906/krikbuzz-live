@@ -70,3 +70,10 @@ main { max-width: 640px; margin: 0 auto; padding: 1rem; display: grid; gap: .75r
 .chat-msg { margin: .25rem 0; overflow-wrap: anywhere; }
 .chat-form { display: flex; gap: .5rem; }
 .chat-form input { flex: 1; font: inherit; padding: .6rem; min-height: 44px; border-radius: 8px; border: 1px solid var(--line); background: var(--bg); color: var(--text); }
+.comm { display: block; margin-top: .2rem; color: var(--muted); font-size: .875rem; }
+.suggs { display: flex; flex-wrap: wrap; gap: .4rem; margin: .75rem 0; }
+.sugg { min-height: 36px; padding: .35rem .65rem; border: 1px solid var(--line); border-radius: 999px; background: var(--bg); color: var(--text); font: inherit; font-size: .8rem; cursor: pointer; }
+.sugg:disabled { opacity: .6; cursor: not-allowed; }
+.answer { margin-top: .75rem; padding: .75rem; border: 1px solid var(--line); border-radius: 8px; background: var(--bg); }
+.answer p { margin: .25rem 0 0; }
+.ask-loading { height: 4rem; margin-top: .75rem; }

@@ -14,10 +14,19 @@ function mergeChat(prev, incoming) {
     .slice(-CHAT_LIMIT);
 }
 
+function mergeCommentary(prev, incoming) {
+  const next = { ...prev };
+  for (const item of incoming) next[item.seq] = item;
+  return Object.fromEntries(
+    Object.entries(next).sort(([a], [b]) => Number(a) - Number(b)).slice(-FEED_LIMIT),
+  );
+}
+
 export function useMatchSocket(matchId) {
   const [balls, setBalls] = useState([]);
   const [scoreboard, setScoreboard] = useState(null);
   const [chat, setChat] = useState([]);
+  const [commentary, setCommentary] = useState({});
   const [leaderboard, setLeaderboard] = useState(null);
   const [lbVersion, setLbVersion] = useState(0);
   const [status, setStatus] = useState('connecting');
@@ -30,7 +39,7 @@ export function useMatchSocket(matchId) {
     let closed = false, live = false, everLive = false;
     let attempt = 0, lastSeq = 0, sbSeq = -1, lastMsgAt = Date.now();
 
-    setBalls([]); setScoreboard(null); setChat([]); setLeaderboard(null);
+    setBalls([]); setScoreboard(null); setChat([]); setCommentary({}); setLeaderboard(null);
     setStatus('connecting'); setLoadError(null);
 
     const showNotice = (n) => {
@@ -41,12 +50,14 @@ export function useMatchSocket(matchId) {
 
     async function refreshSide() {
       try {
-        const [c, l] = await Promise.all([
+        const [c, l, comments] = await Promise.all([
           api(`/api/matches/${matchId}/chat?limit=50`, { auth: false }),
           api(`/api/matches/${matchId}/leaderboard`, { auth: false }),
+          api(`/api/matches/${matchId}/commentary?tail=100`, { auth: false }),
         ]);
         if (closed) return;
         setChat((prev) => mergeChat(prev, c.messages));
+        setCommentary((prev) => mergeCommentary(prev, comments.commentary));
         setLeaderboard(l.leaderboard);
       } catch { /* socket updates remain available */ }
     }
@@ -74,6 +85,9 @@ export function useMatchSocket(matchId) {
           break;
         case 'chat':
           setChat((prev) => mergeChat(prev, [msg]));
+          break;
+        case 'commentary':
+          setCommentary((prev) => mergeCommentary(prev, [msg]));
           break;
         case 'leaderboard':
           setLeaderboard(msg.entries);
@@ -132,6 +146,9 @@ export function useMatchSocket(matchId) {
         if (tail.length) {
           lastSeq = tail[tail.length - 1].seq;
           setBalls(tail.slice().reverse());
+          setCommentary((prev) => mergeCommentary(
+            prev, tail.map((ball) => ball.commentary).filter(Boolean),
+          ));
         }
         connect();
       } catch (e) {
@@ -150,7 +167,7 @@ export function useMatchSocket(matchId) {
   }, [matchId, retryKey]);
 
   return {
-    balls, scoreboard, chat, leaderboard, lbVersion, status, notice, loadError,
+    balls, scoreboard, chat, commentary, leaderboard, lbVersion, status, notice, loadError,
     pushChat: (m) => setChat((prev) => mergeChat(prev, [m])),
     retry: () => setRetryKey((k) => k + 1),
   };

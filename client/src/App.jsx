@@ -10,8 +10,9 @@ import AdminPanel from './components/AdminPanel.jsx';
 import PredictionPanel from './components/PredictionPanel.jsx';
 import Leaderboard from './components/Leaderboard.jsx';
 import Chat from './components/Chat.jsx';
+import AskPanel from './components/AskPanel.jsx';
 
-const TABS = [['live', 'Live'], ['predict', 'Predict'], ['chat', 'Chat']];
+const TABS = [['live', 'Live'], ['predict', 'Predict'], ['chat', 'Chat'], ['ask', 'Ask']];
 
 export default function App() {
   const auth = useAuth();
@@ -70,7 +71,7 @@ export default function App() {
               {tab === 'live' && (
                 <>
                   {auth.user?.role === 'admin' && <AdminPanel matchId={MATCH_ID} onExpired={auth.logout} />}
-                  <BallFeed balls={balls} status={status} />
+                  <BallFeed balls={balls} status={status} commentary={sock.commentary} />
                 </>
               )}
               {tab === 'predict' && (
@@ -87,6 +88,7 @@ export default function App() {
                 <Chat user={auth.user} matchId={MATCH_ID} messages={sock.chat}
                   onSent={sock.pushChat} onExpired={auth.logout} />
               )}
+              {tab === 'ask' && <AskPanel matchId={MATCH_ID} />}
             </div>
           </>
         )}

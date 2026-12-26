@@ -10,6 +10,7 @@ export const config = {
   fanPassword: process.env.FAN_PASSWORD,
   ballIntervalMs: Number(process.env.BALL_INTERVAL_MS) || 2500,
   demoOvers: Number(process.env.DEMO_OVERS) || 5,
+  commentaryPerMin: Number(process.env.COMMENTARY_LLM_PER_MIN) || 20,
   llm: {
     baseUrl: process.env.LLM_BASE_URL ?? 'https://api.groq.com/openai/v1',
     apiKey: process.env.LLM_API_KEY,

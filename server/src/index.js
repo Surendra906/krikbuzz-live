@@ -7,12 +7,16 @@ import { startSimulator } from './services/simulator.js';
 import {attachHub} from './services/hub.js';
 import { Prediction } from './models/Prediction.js';
 import { ChatMessage } from './models/ChatMessage.js';
+import { Commentary } from './models/Commentary.js';
 import { initPredictionScorer } from './services/predictions.js';
+import { backfillCommentary, initCommentary } from './services/commentary.js';
 
 await mongoose.connect(config.mongoUri);
-await Promise.all([Prediction.init(), ChatMessage.init()]);
+await Promise.all([Prediction.init(), ChatMessage.init(), Commentary.init()]);
 await seedUsers();
 initPredictionScorer();
+initCommentary();
+await backfillCommentary('demo');
 await startSimulator('demo');
 
 

@@ -17,7 +17,7 @@ function describe(b) {
   return b.runs === 1 ? '1 run' : `${b.runs} runs`;
 }
 
-export default function BallFeed({ balls, status }) {
+export default function BallFeed({ balls, status, commentary = {} }) {
   return (
     <section className="card" aria-labelledby="feed-title">
       <h2 id="feed-title">Ball by ball</h2>
@@ -35,6 +35,7 @@ export default function BallFeed({ balls, status }) {
                 <span className={`chip ${c.cls}`}>{c.text}</span>
                 <span className="text">
                   <strong>{b.bowler}</strong> to <strong>{b.batter}</strong>, {describe(b)}
+                  {commentary[b.seq]?.text && <em className="comm">{commentary[b.seq].text}</em>}
                 </span>
               </li>
             );
