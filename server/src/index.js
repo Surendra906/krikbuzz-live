@@ -8,15 +8,20 @@ import {attachHub} from './services/hub.js';
 import { Prediction } from './models/Prediction.js';
 import { ChatMessage } from './models/ChatMessage.js';
 import { Commentary } from './models/Commentary.js';
+import { InningsSummary } from './models/InningsSummary.js';
 import { initPredictionScorer } from './services/predictions.js';
 import { backfillCommentary, initCommentary } from './services/commentary.js';
+import { initSummaries } from './services/summary.js';
+import { startRetention } from './services/retention.js';
 
 await mongoose.connect(config.mongoUri);
-await Promise.all([Prediction.init(), ChatMessage.init(), Commentary.init()]);
+await Promise.all([Prediction.init(), ChatMessage.init(), Commentary.init(), InningsSummary.init()]);
 await seedUsers();
 initPredictionScorer();
 initCommentary();
+initSummaries();
 await backfillCommentary('demo');
+startRetention('demo');
 await startSimulator('demo');
 
 

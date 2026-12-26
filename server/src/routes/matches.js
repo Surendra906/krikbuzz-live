@@ -5,6 +5,8 @@ import { requireAuth, requireRole } from '../middleware/auth.js';
 import { currentScoreboard } from '../services/scoreboard.js';
 import { getSimulator } from '../services/simulator.js';
 import { Commentary, toPublicCommentary } from '../models/Commentary.js';
+import { InningsSummary } from '../models/InningsSummary.js';
+import { toPublicSummary } from '../services/summary.js';
 
 const router = Router();
 const withCommentary = async (balls) => {
@@ -67,6 +69,14 @@ router.get('/:id/commentary', async (req, res) => {
     return res.status(400).json({ error: 'tail must be an integer between 1 and 200' });
   const rows = await Commentary.find({ matchId: req.params.id }).sort({ seq: -1 }).limit(tail).lean();
   res.json({ commentary: rows.reverse().map(toPublicCommentary) });
+});
+
+router.get('/:id/summaries', async (req, res) => {
+  if (!(await Match.exists({ _id: req.params.id })))
+    return res.status(404).json({ error: 'Match not found' });
+  const rows = await InningsSummary.find({ matchId: req.params.id })
+    .sort({ game: -1, innings: -1 }).limit(4).lean();
+  res.json({ summaries: rows.map(toPublicSummary) });
 });
 
 // Admin only: force extra balls on top of the automatic loop

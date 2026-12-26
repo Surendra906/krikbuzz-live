@@ -11,6 +11,7 @@ import PredictionPanel from './components/PredictionPanel.jsx';
 import Leaderboard from './components/Leaderboard.jsx';
 import Chat from './components/Chat.jsx';
 import AskPanel from './components/AskPanel.jsx';
+import SummaryCard from './components/SummaryCard.jsx';
 
 const TABS = [['live', 'Live'], ['predict', 'Predict'], ['chat', 'Chat'], ['ask', 'Ask']];
 
@@ -55,6 +56,11 @@ export default function App() {
         ) : (
           <>
             <Scoreboard sb={scoreboard} status={status} />
+            {sock.stale && scoreboard && (
+              <p className="notice info" role="status">
+                You&apos;re offline. Showing the scorecard saved at {new Date(sock.savedAt).toLocaleTimeString()}.
+              </p>
+            )}
             {!auth.user && showAuth && <AuthPanel auth={auth} onDone={() => setShowAuth(false)} />}
 
             <div className="tabs" role="tablist" aria-label="Match sections">
@@ -71,6 +77,7 @@ export default function App() {
               {tab === 'live' && (
                 <>
                   {auth.user?.role === 'admin' && <AdminPanel matchId={MATCH_ID} onExpired={auth.logout} />}
+                  <SummaryCard summary={sock.summary} />
                   <BallFeed balls={balls} status={status} commentary={sock.commentary} />
                 </>
               )}

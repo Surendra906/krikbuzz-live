@@ -2,6 +2,7 @@ import { TEAMS } from '../data/teams.js';
 import { ballFacts } from './commentaryRules.js';
 
 const legal = (ball) => ball.extraType !== 'wide' && ball.extraType !== 'noball';
+const overText = (legalBalls) => `${Math.floor(legalBalls / 6)}.${legalBalls % 6}`;
 
 export function buildFacts(balls, match) {
   const game = match.game ?? Math.max(0, ...balls.map((ball) => ball.game ?? 0));
@@ -36,13 +37,23 @@ export function buildFacts(balls, match) {
     innings.wickets += ball.wicket ? 1 : 0;
     innings.legalBalls += legal(ball) ? 1 : 0;
 
-    const batter = batters.get(ball.batter) ?? { name: ball.batter, runs: 0, balls: 0, innings: ball.innings };
-    batter.runs += Number(ball.runs) || 0;
+    const batter = batters.get(ball.batter) ?? {
+      name: ball.batter, runs: 0, balls: 0, fours: 0, sixes: 0,
+      out: false, innings: ball.innings,
+    };
+    const batterRuns = Number(ball.runs) || 0;
+    batter.runs += batterRuns;
     if (ball.extraType !== 'wide') batter.balls++;
+    if (batterRuns === 4) batter.fours++;
+    if (batterRuns === 6) batter.sixes++;
+    if (ball.wicket) batter.out = true;
     batters.set(ball.batter, batter);
 
-    const bowler = bowlers.get(ball.bowler) ?? { name: ball.bowler, runs: 0, wickets: 0, legalBalls: 0, innings: ball.innings };
+    const bowler = bowlers.get(ball.bowler) ?? {
+      name: ball.bowler, runs: 0, runsConceded: 0, wickets: 0, legalBalls: 0, innings: ball.innings,
+    };
     bowler.runs += total;
+    bowler.runsConceded += total;
     bowler.wickets += ball.wicket ? 1 : 0;
     bowler.legalBalls += legal(ball) ? 1 : 0;
     bowlers.set(ball.bowler, bowler);
@@ -50,7 +61,7 @@ export function buildFacts(balls, match) {
     const overNo = (Number(ball.over) || 0) + 1;
     const key = `${ball.innings}:${overNo}`;
     const over = overByOver.get(key) ?? {
-      innings: ball.innings, over: overNo,
+      innings: ball.innings, over: overNo, overNumber: overNo,
       battingTeam: innings.battingTeam, runs: 0, wickets: 0, legalBalls: 0,
     };
     over.runs += total;
@@ -60,7 +71,7 @@ export function buildFacts(balls, match) {
   }
 
   const inningsTotals = [...inningsData.values()].sort((a, b) => a.innings - b.innings);
-  for (const inning of inningsTotals) inning.overs = `${Math.floor(inning.legalBalls / 6)}.${inning.legalBalls % 6}`;
+  for (const inning of inningsTotals) inning.overs = overText(inning.legalBalls);
   const currentInnings = match.innings ?? Math.max(1, ...currentBalls.map((ball) => ball.innings ?? 1));
   const first = inningsTotals.find((inning) => inning.innings === 1);
   const second = inningsTotals.find((inning) => inning.innings === 2);
@@ -72,6 +83,22 @@ export function buildFacts(balls, match) {
     runsNeeded: Math.max(0, target - (second?.runs ?? 0)),
     ballsRemaining: Math.max(0, (match.overs ?? 0) * 6 - (second?.legalBalls ?? 0)),
   } : null;
+  for (const inning of inningsTotals) {
+    inning.runRate = inning.legalBalls
+      ? Number((inning.runs / (inning.legalBalls / 6)).toFixed(2))
+      : 0;
+    inning.batters = [...batters.values()]
+      .filter((player) => player.innings === inning.innings)
+      .sort((a, b) => b.runs - a.runs || a.name.localeCompare(b.name));
+    inning.bowlers = [...bowlers.values()]
+      .filter((player) => player.innings === inning.innings)
+      .map((player) => ({ ...player, overs: overText(player.legalBalls) }))
+      .sort((a, b) => b.wickets - a.wickets || a.runsConceded - b.runsConceded);
+    inning.overByOver = [...overByOver.values()]
+      .filter((over) => over.innings === inning.innings)
+      .sort((a, b) => a.over - b.over);
+    if (inning.innings === 2 && target !== null) inning.target = target;
+  }
   const latestBall = [...currentBalls].sort((a, b) => (b.seq ?? 0) - (a.seq ?? 0))[0];
 
   return {
@@ -79,6 +106,7 @@ export function buildFacts(balls, match) {
     match: { id: match._id ?? match.id, name: match.name, game, overs: match.overs },
     currentInnings,
     inningsTotals,
+    innings: inningsTotals,
     batters: [...batters.values()],
     bowlers: [...bowlers.values()],
     overByOver: [...overByOver.values()].sort((a, b) => a.innings - b.innings || a.over - b.over),

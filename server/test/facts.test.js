@@ -19,6 +19,10 @@ test('builds current-game innings, player leaders, over summaries, and chase fac
   assert.equal(facts.scope, 'current game only');
   assert.equal(facts.inningsTotals[0].runs, 6);
   assert.equal(facts.inningsTotals[0].wickets, 1);
+  assert.equal(facts.innings[0].batters[0].name, 'A. Verma');
+  assert.equal(facts.innings[0].batters[0].fours, 1);
+  assert.equal(facts.innings[0].bowlers[0].runsConceded, 6);
+  assert.equal(facts.innings[0].overByOver[0].overNumber, 1);
   assert.deepEqual(facts.overByOver.map(({ innings, over, runs }) => ({ innings, over, runs })), [
     { innings: 1, over: 1, runs: 6 }, { innings: 2, over: 1, runs: 2 },
   ]);
@@ -37,4 +41,5 @@ test('empty data reports zero totals and no chase during the first innings', () 
   ]);
   assert.equal(facts.leaders.topScorer, null);
   assert.equal(facts.lastBall, null);
+  assert.equal(facts.innings[0].runRate, 0);
 });

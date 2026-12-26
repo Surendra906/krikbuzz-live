@@ -47,6 +47,15 @@ export function attachHub(server) {
     const match = await getMatch(c.matchId);
     if (!match) return c.ws.close(4404, 'Match not found');
 
+    if (c.lastSent > 0) {
+      const oldest = await Ball.findOne({ matchId: c.matchId })
+        .sort({ seq: 1 }).select('seq').lean();
+      if (oldest && oldest.seq > c.lastSent + 1) {
+        c.lastSent = oldest.seq - 1;
+        send(c, { type: 'resync', seq: c.lastSent });
+      }
+    }
+
     // 1) every missed ball from the DB, in order, page by page
     for (;;) {
       const rows = await Ball.find({ matchId: c.matchId, seq: { $gt: c.lastSent } })
@@ -117,6 +126,8 @@ export function attachHub(server) {
   bus.on('innings_end', (e) => broadcast(e.matchId, { type: 'innings_end', ...e }));
   bus.on('chat', (m) => broadcast(m.matchId, { type: 'chat', ...m }));
   bus.on('commentary', (m) => broadcast(m.matchId, m));
+  bus.on('summary', (summary) =>
+    broadcast(summary.matchId, { type: 'summary', ...summary }));
   bus.on('leaderboard', (e) => broadcast(e.matchId, { type: 'leaderboard', entries: e.entries }));
 
   // ---- heartbeat: drop dead connections (phones that lost signal) ----
