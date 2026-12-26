@@ -13,8 +13,9 @@ A simulator drives an always-live demo match (`demo`), defaulting to one ball ev
 
 | Role | Email | Password |
 |---|---|---|
-| Admin | `<ADMIN_EMAIL>` | `<ADMIN_PASSWORD>` |
-| Fan | `<FAN_EMAIL>` | `<FAN_PASSWORD>` |
+| Admin | `admin@krikbuzz.test` | `AdminTest@123` |
+| Fan | `fan@krikbuzz.test` | `FanTest` |
+
 
 These are throwaway demo accounts configured through environment variables. At startup,
 the server creates each account only if it does not already exist; it does not overwrite
